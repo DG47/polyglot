@@ -43326,9 +43326,20 @@ impl Parser {
 
         let filter = self.parse_filter_clause()?;
 
-        // Check for postfix IGNORE NULLS / RESPECT NULLS after RParen
+        // Check for postfix IGNORE NULLS / RESPECT NULLS after RParen. After a function that
+        // is not an aggregate, a following `)`, ORDER BY or LIMIT means it ends the argument
+        // of an enclosing aggregate, as in ARRAY_AGG(NULLIF(x, '') IGNORE NULLS).
         let ignore_nulls = if ignore_nulls.is_some() {
             ignore_nulls
+        } else if !is_known_agg
+            && self.peek_nth(2).is_some_and(|t| {
+                matches!(
+                    t.token_type,
+                    TokenType::RParen | TokenType::Order | TokenType::Limit
+                )
+            })
+        {
+            None
         } else if self.match_keywords(&[TokenType::Ignore, TokenType::Nulls]) {
             Some(true)
         } else if self.match_keywords(&[TokenType::Respect, TokenType::Nulls]) {
